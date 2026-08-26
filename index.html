@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>小伴 · 森林里的傲娇陪伴</title>
+<meta name="description" content="小伴：一个有点小傲娇的陪伴型 AI 朋友兼日程监督员，基于阿里云百炼 API。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=Noto+Serif+SC:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧚</text></svg>">
+</head>
+<body>
+<canvas id="fx"></canvas>
+<div class="aurora" aria-hidden="true"></div>
+
+<div id="app" class="shell" v-cloak>
+  <header class="topbar glass">
+    <div class="brand">
+      <span class="logo">🧚</span>
+      <div>
+        <h1>小伴</h1>
+        <p>森林里的傲娇日程监督员</p>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="icon-btn" title="清空对话" @click="resetChat">✦</button>
+      <button class="icon-btn" title="设置 API" @click="showSettings = true">⚙</button>
+    </div>
+  </header>
+
+  <section class="schedule glass">
+    <div class="sched-title">📜 今日日程 <span class="sched-hint">对小伴说「提醒我18点写报告」即可添加</span></div>
+    <div v-if="todayTasks.length === 0" class="sched-empty">森林今天很安静，还没有日程呢～</div>
+    <transition-group name="task" tag="div" class="sched-list">
+      <div v-for="t in todayTasks" :key="t.id" class="task" :class="{ done: t.done }">
+        <span class="task-text">{{ t.done ? '🌿' : '⏰' }} #{{ t.id }} · {{ t.time }} · {{ t.task }}</span>
+        <button v-if="!t.done" class="done-btn" @click="doneTask(t.id)">完成</button>
+      </div>
+    </transition-group>
+  </section>
+
+  <main class="log" ref="log">
+    <transition-group name="msg">
+      <div v-for="m in messages" :key="m.id" class="msg" :class="[m.role, { nag: m.nag }]">
+        <div class="bubble">{{ m.text }}</div>
+      </div>
+    </transition-group>
+    <div v-if="typing" class="msg bot">
+      <div class="bubble typing-dots"><span></span><span></span><span></span></div>
+    </div>
+  </main>
+
+  <footer class="bar glass">
+    <input v-model="input" @keydown.enter="send" placeholder="说点什么吧… 或：提醒我18点写报告" autocomplete="off">
+    <button class="send" @click="send">发送</button>
+  </footer>
+
+  <div v-if="showSettings" class="modal-mask" @click.self="showSettings = false">
+    <div class="modal glass">
+      <h2>⚙ 配置百炼 API</h2>
+      <p class="modal-tip">密钥只保存在你自己的浏览器 localStorage 中，不会上传到任何地方。</p>
+      <label>API Key
+        <input v-model="draft.key" type="password" placeholder="sk-...">
+      </label>
+      <label>接口地址（OpenAI 兼容）
+        <input v-model="draft.url" type="text" placeholder="https://dashscope.aliyuncs.com/compatible-mode/v1">
+      </label>
+      <label>模型
+        <input v-model="draft.model" type="text" placeholder="qwen-plus">
+      </label>
+      <div class="modal-actions">
+        <button class="btn ghost" @click="showSettings = false">取消</button>
+        <button class="btn primary" @click="saveSettings">保存</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/vue@3.4.38/dist/vue.global.prod.js"></script>
+<script src="js/effects.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
