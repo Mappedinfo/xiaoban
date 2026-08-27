@@ -1,0 +1,71 @@
+{
+  "nav": { "today": "Today", "chat": "Kompa", "log": "Log", "settings": "Settings" },
+  "today": {
+    "title": "🌱 Today",
+    "progress": "Progress",
+    "progressEmpty": "Nothing planned. Hmph, you can't just leave a day empty~",
+    "progressLine": "{done} done, {left} to go",
+    "weekDone": "{n} completed this week ✦",
+    "listTitle": "⏰ Task List",
+    "listHint": "Tap \"Done\" when finished",
+    "emptyTasks": "No schedule yet today—add one below",
+    "emptyTasksAlt": ", or just tell me: \"Remind me at 6pm to write the report\"",
+    "taskPh": "What needs doing, e.g. write report",
+    "addBtn": "Add",
+    "needBoth": "I need both a time AND a task, dummy!",
+    "doneBtn": "Done",
+    "loadFail": "Oops: {msg}",
+    "notifBanner": "Turn on browser notifications to get nudged even when scrolling elsewhere (tab must stay open)",
+    "notifEnable": "🔔 Enable reminders"
+  },
+  "chat": {
+    "title": "💬 Chat with Kompa",
+    "hint": "You can also assign schedules, e.g. \"Remind me at 6pm to write the report\"",
+    "ph": "Say something…",
+    "sendBtn": "Send",
+    "clearBtn": "Clear chat",
+    "clearedMsg": "Chat cleared. Hmph, we'll talk again soon anyway, right?",
+    "greeting": "Hi there, I'm Kompa 😊 Chat about anything—or hand me your schedule if you dare keep me waiting. N-not that I want to boss you around!",
+    "typing": "Kompa is typing…",
+    "netError": "(Network error: {msg})"
+  },
+  "log": {
+    "title": "📖 Activity Log",
+    "subtitle": "Everything Kompa fussed over today (stored on this device only)",
+    "cardTitle": "Today",
+    "empty": "Nothing logged yet today.",
+    "exportBtn": "⬇ Export data",
+    "importBtn": "⬆ Import data",
+    "importedOk": "Imported! Your schedule is back!",
+    "importFail": "Import failed: {msg}",
+    "ev": {
+      "task_added": "➕ Scheduled {time} \"{task}\"",
+      "task_done": "✅ Completed \"{task}\"",
+      "nag": "🔔 Due reminder: {time} \"{task}\"",
+      "renag": "🔁 Nagged again about \"{task}\"",
+      "sleep": "🌙 Reminded you to sleep ({hm})",
+      "reward": "🎉 All tasks done—reward granted!"
+    }
+  },
+  "settings": {
+    "title": "⚙ Settings",
+    "subtitle": "Demo edition: everything lives in this browser",
+    "keyTitle": "🔑 Bailian API Key",
+    "keyHint": "Create one in the Aliyun Bailian console. The key is stored ONLY in this browser's localStorage—never uploaded anywhere. Without it chat won't work, but schedule & reminders still do.",
+    "keyPh": "sk-…",
+    "urlTitle": "Base URL",
+    "modelTitle": "Model",
+    "saveBtn": "Save",
+    "clearBtn": "Clear key",
+    "savedMsg": "Saved! Hmph, now I can use my brain.",
+    "statusOn": "✅ configured",
+    "statusOff": "❌ not set",
+    "notifTitle": "🔔 Browser notifications",
+    "notifHint": "Once allowed, due-time nudges pop up as system notifications (page must stay open).",
+    "notifAsk": "Request permission",
+    "notifOn": "Enabled",
+    "notifDenied": "Blocked—please allow it in this site's browser settings",
+    "aboutTitle": "ℹ️ About the demo",
+    "aboutText": "This is the pure-frontend edition: tasks, chat memory and stats all live in localStorage on this device, exportable anytime. Shared schedules across people/devices need the full-stack edition (app.py in this repo)."
+  }
+}

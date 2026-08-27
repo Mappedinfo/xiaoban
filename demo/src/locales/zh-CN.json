@@ -1,0 +1,71 @@
+{
+  "nav": { "today": "今日", "chat": "小伴", "log": "记录", "settings": "设置" },
+  "today": {
+    "title": "🌱 今日日程",
+    "progress": "完成进度",
+    "progressEmpty": "还没有安排,哼,一天可不能空着~",
+    "progressLine": "已完成 {done} 项,还剩 {left} 项",
+    "weekDone": "本周累计完成 {n} 次 ✦",
+    "listTitle": "⏰ 任务清单",
+    "listHint": "做完点「完成」哦",
+    "emptyTasks": "今天还没有日程,加一条吧",
+    "emptyTasksAlt": "或直接对我说「提醒我18点写报告」",
+    "taskPh": "要做的事,如:写月报",
+    "addBtn": "添加",
+    "needBoth": "时间和事项都要填哦,笨蛋!",
+    "doneBtn": "完成",
+    "loadFail": "出错了:{msg}",
+    "notifBanner": "开启浏览器通知,网页关着也能收到催促(标签页需保持打开)",
+    "notifEnable": "🔔 开启提醒"
+  },
+  "chat": {
+    "title": "💬 和小伴聊聊",
+    "hint": "也可以直接吩咐日程,比如「提醒我18点写报告」",
+    "ph": "说点什么…",
+    "sendBtn": "发送",
+    "clearBtn": "清空对话",
+    "clearedMsg": "对话清空了。哼,反正我们还会再聊的,对吧?",
+    "greeting": "你好呀,我是小伴 😊 想聊什么都行;有日程要交给我盯着的话,直说就好。才、才不是想管你哦!",
+    "typing": "小伴正在输入…",
+    "netError": "(网络错误: {msg})"
+  },
+  "log": {
+    "title": "📖 互动记录",
+    "subtitle": "今天小伴替你操了哪些心(仅存本机)",
+    "cardTitle": "今日动态",
+    "empty": "今天还没有记录哦。",
+    "exportBtn": "⬇ 导出数据",
+    "importBtn": "⬆ 导入数据",
+    "importedOk": "导入成功,日程已恢复!",
+    "importFail": "导入失败:{msg}",
+    "ev": {
+      "task_added": "➕ 新增日程 {time}「{task}」",
+      "task_done": "✅ 完成了「{task}」",
+      "nag": "🔔 到点催促:{time}「{task}」",
+      "renag": "🔁 再次催促:「{task}」",
+      "sleep": "🌙 提醒睡觉({hm})",
+      "reward": "🎉 今日日程全部完成,发放奖励!"
+    }
+  },
+  "settings": {
+    "title": "⚙ 设置",
+    "subtitle": "演示版:一切数据只存在这台浏览器里",
+    "keyTitle": "🔑 百炼 API Key",
+    "keyHint": "在阿里云百炼控制台创建,Key 只保存在本浏览器 localStorage,不会上传到任何服务器。没有它,聊天不可用,但日程与提醒照常工作。",
+    "keyPh": "sk-…",
+    "urlTitle": "接口地址(Base URL)",
+    "modelTitle": "模型",
+    "saveBtn": "保存",
+    "clearBtn": "清除 Key",
+    "savedMsg": "存好了!哼,这下我能动脑了。",
+    "statusOn": "✅ 已配置",
+    "statusOff": "❌ 未配置",
+    "notifTitle": "🔔 浏览器通知",
+    "notifHint": "授权后,到点的催促会以系统通知弹出(页面需保持打开)。",
+    "notifAsk": "申请通知权限",
+    "notifOn": "已开启",
+    "notifDenied": "已被拒绝——请到浏览器站点设置里手动允许",
+    "aboutTitle": "ℹ️ 关于演示版",
+    "aboutText": "这是纯前端版本:日程、对话记忆、统计全部存在本机 localStorage,可随时导出备份。多人共享、跨设备同步需要「前后端完整版」(仓库内的 app.py)。"
+  }
+}
