@@ -1,0 +1,52 @@
+{
+  "nav": {
+    "today": "今日",
+    "chat": "小伴",
+    "log": "记录"
+  },
+  "today": {
+    "title": "🌱 今日日程",
+    "progress": "完成进度",
+    "progressEmpty": "还没有安排,哼,一天可不能空着~",
+    "progressLine": "已完成 {done} 项,还剩 {left} 项",
+    "weekDone": "本周累计完成 {n} 次 ✦",
+    "listTitle": "⏰ 任务清单",
+    "listHint": "做完点「完成」哦",
+    "emptyTasks": "今天还没有日程,用下面的表单加一条吧",
+    "emptyTasksAlt": "或去{chat}里说「提醒我18点写报告」",
+    "taskPh": "要做的事,如:写月报",
+    "addBtn": "添加",
+    "needBoth": "时间和事项都要填哦,笨蛋!",
+    "doneBtn": "完成",
+    "loadFail": "加载失败:{msg}"
+  },
+  "chat": {
+    "title": "💬 和小伴聊聊",
+    "hint": "也可以直接吩咐日程,比如「提醒我18点写报告」",
+    "ph": "说点什么…",
+    "sendBtn": "发送",
+    "clearBtn": "清空对话",
+    "typing": "小伴正在输入…",
+    "clearedMsg": "对话清空了。哼,反正我们还会再聊的,对吧?",
+    "greeting": "你好呀,我是小伴 😊 想聊什么都行;有日程要交给我盯着的话,直说就好。才、才不是想管你哦!",
+    "netError": "(网络错误: {msg})"
+  },
+  "log": {
+    "title": "📖 互动记录",
+    "subtitle": "今天小伴替你操了哪些心",
+    "cardTitle": "今日动态",
+    "empty": "今天还没有记录哦。加个日程或去和小伴聊聊~",
+    "loadFail": "加载失败:{msg}",
+    "ev": {
+      "task_added": "➕ 新增日程 {time}「{task}」",
+      "task_done": "✅ 完成了「{task}」",
+      "nag": "🔔 到点催促:{time}「{task}」",
+      "renag": "🔁 再次催促:「{task}」",
+      "sleep": "🌙 提醒睡觉({hm})",
+      "reward": "🎉 今日日程全部完成,发放奖励!"
+    }
+  },
+  "toast": {
+    "needBoth": "时间和事项都要填哦,笨蛋!"
+  }
+}

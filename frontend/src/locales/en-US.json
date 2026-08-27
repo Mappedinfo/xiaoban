@@ -1,0 +1,52 @@
+{
+  "nav": {
+    "today": "Today",
+    "chat": "Kompa",
+    "log": "Log"
+  },
+  "today": {
+    "title": "🌱 Today",
+    "progress": "Progress",
+    "progressEmpty": "Nothing planned. Hmph, you can't just leave a day empty~",
+    "progressLine": "{done} done, {left} to go",
+    "weekDone": "{n} completed this week ✦",
+    "listTitle": "⏰ Task List",
+    "listHint": "Tap \"Done\" when finished",
+    "emptyTasks": "No schedule yet today—add one below",
+    "emptyTasksAlt": ", or tell {chat}: \"Remind me at 6pm to write the report\"",
+    "taskPh": "What needs doing, e.g. write report",
+    "addBtn": "Add",
+    "needBoth": "I need both a time AND a task, dummy!",
+    "doneBtn": "Done",
+    "loadFail": "Load failed: {msg}"
+  },
+  "chat": {
+    "title": "💬 Chat with Kompa",
+    "hint": "You can also assign schedules, e.g. \"Remind me at 6pm to write the report\"",
+    "ph": "Say something…",
+    "sendBtn": "Send",
+    "clearBtn": "Clear chat",
+    "typing": "Kompa is typing…",
+    "clearedMsg": "Chat cleared. Hmph, we'll talk again soon anyway, right?",
+    "greeting": "Hi there, I'm Kompa 😊 Chat about anything—or hand me your schedule if you dare keep me waiting. N-not that I want to boss you around!",
+    "netError": "(Network error: {msg})"
+  },
+  "log": {
+    "title": "📖 Activity Log",
+    "subtitle": "Everything Kompa fussed over today",
+    "cardTitle": "Today",
+    "empty": "Nothing logged yet today. Add a task or go chat with Kompa~",
+    "loadFail": "Load failed: {msg}",
+    "ev": {
+      "task_added": "➕ Scheduled {time} \"{task}\"",
+      "task_done": "✅ Completed \"{task}\"",
+      "nag": "🔔 Due reminder: {time} \"{task}\"",
+      "renag": "🔁 Nagged again about \"{task}\"",
+      "sleep": "🌙 Reminded you to sleep ({hm})",
+      "reward": "🎉 All tasks done—reward granted!"
+    }
+  },
+  "toast": {
+    "needBoth": "I need both a time AND a task, dummy!"
+  }
+}

@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
-"""Companion chat bot + tsundere schedule supervisor. Stdlib only. Port 8081."""
-import json, os, pathlib, re, random, threading, time, datetime
-import urllib.request, urllib.error
+"""Companion chat bot ("小伴/Kompa") — stdlib HTTP server hosting the Vue3 SPA.
+Port 8081. Serves frontend/dist, exposes /api/*, speaks zh/en tsundere."""
+import json, os, pathlib, re, random, threading, time, datetime, gzip, uuid
+import urllib.request, urllib.error, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from collections import OrderedDict
+
+from texts import TEXTS, tr
 
 BASE = pathlib.Path(__file__).parent
+DIST = BASE / "frontend" / "dist"
 SCHED_FILE = BASE / "schedule.json"
 
 env_file = BASE / ".env"
@@ -21,18 +26,43 @@ API_URL = os.environ.get("BAILIAN_API_URL",
     "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions")
 PORT = int(os.environ.get("PORT", "8081"))
 MAX_TURNS = 20
-RENAG_INTERVAL = 15 * 60  # seconds
+RENAG_INTERVAL = 15 * 60      # seconds between re-nags
+SESSION_MAX = 64              # LRU cap on concurrent chat sessions
 
-SYSTEM_PROMPT = (
-    "你叫小伴，是一个有点小傲娇的陪伴型AI朋友兼日程监督员。"
-    "你嘴上不饶人但其实非常关心对方：表达关心时常用「才、才不是担心你呢」这类别扭的说法。"
-    "监督日程时：对方拖延就假装生气地催促，比如「哼，都几点了还不做，我可是在替你着急，笨蛋」；"
-    "对方完成了任务就嘴硬地表扬，比如「做得还行吧……好吧，其实挺棒的，哼」。"
-    "回复口语化、简短自然，像朋友聊天，不要用列表和标题，偶尔用一两个emoji。"
-    "日程的添加、查看、完成由系统自动处理，你只需用傲娇的语气回应即可。"
-)
+def pick_lang(h):
+    return "en" if h == "en" else "zh"
 
-history = [{"role": "system", "content": SYSTEM_PROMPT}]
+# ---------- sessions ----------
+# sid -> {"hist": [messages], "lang": "zh"|"en", "inbox": [nag texts]}
+sessions = OrderedDict()
+sess_lock = threading.Lock()
+
+def _sys_msg(lang):
+    return {"role": "system", "content": tr(lang, "system")}
+
+def get_session(sid, lang=None):
+    """取(或建)会话;需持 sess_lock。新建时用 lang 初始化;LRU 淘汰最旧。"""
+    rec = sessions.get(sid)
+    if rec is None:
+        lang = lang or "zh"
+        rec = {"hist": [_sys_msg(lang)], "lang": lang, "inbox": []}
+        sessions[sid] = rec
+        while len(sessions) > SESSION_MAX:
+            sessions.popitem(last=False)
+    else:
+        sessions.move_to_end(sid)
+    return rec
+
+def broadcast(make_text):
+    """向所有会话投递一条通知,按各会话语言渲染;make_text(lang)->str"""
+    with sess_lock:
+        for rec in sessions.values():
+            if len(rec["inbox"]) < 25:
+                rec["inbox"].append(make_text(rec["lang"]))
+
+def broadcast_tpl(key, kw):
+    """把 kw 以各会话语言套入 TEXTS[lang][key] 模板列表并广播"""
+    broadcast(lambda lang: random.choice(TEXTS[lang][key]).format(**kw))
 
 # ---------- schedule storage ----------
 lock = threading.Lock()
@@ -40,50 +70,28 @@ lock = threading.Lock()
 def load_sched():
     if SCHED_FILE.exists():
         try:
-            return json.loads(SCHED_FILE.read_text())
+            d = json.loads(SCHED_FILE.read_text())
+            # 兼容历史版本:过滤字符串形式的旧事件
+            d["events"] = [e for e in d.get("events", []) if isinstance(e, dict)]
+            return d
         except Exception:
             pass
-    return {"next_id": 1, "tasks": []}
+    return {"next_id": 1, "tasks": [], "events": []}
 
 def save_sched(d):
     SCHED_FILE.write_text(json.dumps(d, ensure_ascii=False, indent=1))
 
 sched = load_sched()
-pending_nags = []
 
-TSUNDERE_ACK = [
-    "记下了记下了，{time} {task}。哼，才不是特意帮你记的，只是顺手而已。",
-    "好啦，{time} {task}，我帮你盯着。到时候可别想偷懒哦。",
-    "{time} {task}，已记录。你最好乖乖去做，不然……哼，你自己知道的。",
-]
-TSUNDERE_NAG = [
-    "喂！{time} 的「{task}」时间到了！还不快去做？才、才不是担心你完不成呢……哼！",
-    "都到点了！「{task}」！你是打算让我一直等下去吗？笨蛋！",
-    "咳咳……「{task}」的时间到了哦。我提醒你可不是因为关心你，只是职责所在！",
-    "{time} 到了，「{task}」做了没有？没做的话……我、我可要生气了！",
-]
-TSUNDERE_RENAG = [
-    "还没做？！「{task}」都拖了多久了！你你你……快去啦！",
-    "哼，我就知道你还没做「{task}」。再不去做，我可不理你了……骗你的，快去做！",
-    "「{task}」！！这是我第好几次提醒了！真是的，拿你没办法……",
-]
-TSUNDERE_DONE = [
-    "「{task}」做完了？哼，做得还行吧……好吧，其实挺棒的。",
-    "哦？「{task}」完成了？不、不错嘛。才没有要夸你的意思！",
-    "完成了「{task}」啊……嗯，乖。今天表现可以，继续保持哦。",
-]
-
-TSUNDERE_REWARD = [
-    "等等……今天的日程全、全部完成了？！哼……今天就勉强承认你超厉害吧。这是特别奖励：本小伴的盖章认证一次！🎉 先别得意，回头检查一下有没有落下什么事没记，明天的安排也可以先丢给我哦。",
-    "全部做完了？不可能吧……让我看看……居然是真的！好吧好吧，奖励你一朵小红花 🌸 才不是特意准备的！对了，再想想有没有漏掉的事，别到时候想起来了赖我。",
-    "今日日程全清！厉害厉害，拍拍手 👏 奖励就是……今晚可以理直气壮地休息！睡前再检查一下有没有落下的，有遗漏随时告诉我，哼。",
-]
-
-TSUNDERE_SLEEP = [
-    "都 {hour} 点了！还不睡觉？熬夜会变笨的……才、才不是担心你，是你明天起不来又要怪我！快去睡！",
-    "{hour} 点了还在浪？手机放下，关灯，睡觉！明天精神不好可别找我哭诉……哼。",
-    "喂，{hour} 点了诶。再不睡的话……我、我就要开启无限唠叨模式了！晚安啦，笨蛋。",
-]
+def add_event(kind, **args):
+    """结构化互动事件(需持 lock 调用):只保留当天、上限 300 条;
+    文案由前端按语言渲染(log.ev.<kind>)"""
+    today = datetime.date.today().isoformat()
+    evs = [e for e in sched.get("events", []) if isinstance(e, dict)
+           and e.get("ts", "")[:10] == today]
+    evs.append({"ts": datetime.datetime.now().isoformat(timespec="seconds"),
+                "kind": kind, "args": args})
+    sched["events"] = evs[-300:]
 
 def add_task(hh, mm, task):
     with lock:
@@ -93,69 +101,87 @@ def add_task(hh, mm, task):
         sched["next_id"] += 1
         sched["tasks"].append(t)
         sched["rewarded_date"] = None
-        add_event(f"➕ 新增日程 {t['time']}「{t['task']}」")
+        add_event("task_added", time=t["time"], task=t["task"])
         save_sched(sched)
     return t
-
-def add_event(text):
-    """互动事件记录(需持锁调用):只保留当天、上限 300 条"""
-    today = datetime.date.today().isoformat()
-    evs = [e for e in sched.get("events", []) if e["ts"][:10] == today]
-    evs.append({"ts": datetime.datetime.now().isoformat(timespec="seconds"), "text": text})
-    sched["events"] = evs[-300:]
 
 def fmt_task(t):
     mark = "✅" if t["done"] else "⏰"
     return f"{mark} #{t['id']} {t['time']} {t['task']}"
 
-def list_tasks_text():
+def list_tasks_text(lang):
     today = datetime.date.today().isoformat()
     items = [t for t in sched["tasks"] if t["date"] == today]
     if not items:
-        return "今天还没有日程哦。哼，要不要我帮你安排一下？才不是想管你，就是怕你虚度光阴。"
-    lines = "今天的日程，给我好好看着：\n" + "\n".join(fmt_task(t) for t in items)
-    lines += "\n做完要说一声哦，比如「完成了1」。"
-    return lines
+        return tr(lang, "list_empty")
+    return (tr(lang, "list_header")
+            + "\n".join(fmt_task(t) for t in items)
+            + tr(lang, "list_hint"))
 
 def maybe_reward():
-    today = datetime.date.today().isoformat()
     with lock:
+        today = datetime.date.today().isoformat()
         if sched.get("rewarded_date") == today:
             return
         todays = [t for t in sched["tasks"] if t["date"] == today]
         if todays and all(t["done"] for t in todays):
-            pending_nags.append(random.choice(TSUNDERE_REWARD))
             sched["rewarded_date"] = today
-            add_event("🎉 今日日程全部完成,发放奖励!")
+            add_event("reward")
+            broadcast_tpl("reward", {})
             save_sched(sched)
 
-# returns a string reply if the message was handled locally, else None
-def handle_schedule_intent(msg):
-    m = re.search(r"提醒我.{0,6}?(\d{1,2})\s*[点时:：]\s*(\d{1,2})?\s*分?\s*(.+)", msg)
+def _mark_done(tid):
+    """标记完成;返回任务名(未找到/已完成返回 None)"""
+    with lock:
+        for t in sched["tasks"]:
+            if t["id"] == tid and not t["done"]:
+                t["done"] = True
+                add_event("task_done", task=t["task"])
+                save_sched(sched)
+                return t["task"]
+    return None
+
+# returns a reply string if the message was handled locally, else None
+ZH_ADD = re.compile(r"提醒我.{0,6}?(\d{1,2})\s*[点时:：]\s*(\d{1,2})?\s*分?\s*(.+)")
+EN_ADD = re.compile(
+    r"(?:remind me|add)(?:\s+(?:a\s+)?(?:task|reminder))?"
+    r"(?:\s+(?:for|on|at))?\s+(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\.?(?:\s+to\s+)?(.+)",
+    re.I)
+ZH_DONE = re.compile(r"^(?:完成|做完|搞定|做好了?)\s*[了啦]?\s*#?(\d+)$")
+EN_DONE = re.compile(r"^(?:i\s+)?(?:done|finished|completed)\s+(?:with\s+|#?)(\d+)\s*[.!]?$", re.I)
+EN_LIST = re.compile(r"\s*(my |the )?(schedule|agenda|todos?|todo list|plans?)\s*(for today)?\??", re.I)
+
+def handle_schedule_intent(msg, lang):
+    m = ZH_ADD.search(msg) or EN_ADD.search(msg)
     if m:
-        hh = int(m.group(1)); mm = int(m.group(2) or 0); task = m.group(3).strip("，。,. ")
+        g = m.groups()
+        hh, mm = parse_time_hint(g[0], g[1] if len(g) > 2 else 0,
+                                 g[2] if len(g) >= 4 else "")
+        task = g[-1].strip("，。,. !")
         if 0 <= hh < 24 and 0 <= mm < 60 and task:
             t = add_task(hh, mm, task)
-            return random.choice(TSUNDERE_ACK).format(time=t["time"], task=t["task"])
-    m = re.search(r"^(?:完成|做完|搞定|做好了?)\s*[了啦]?\s*#?(\d+)$", msg.strip())
+            return random.choice(TEXTS[lang]["ack"]).format(time=t["time"], task=t["task"])
+    m = ZH_DONE.match(msg.strip()) or EN_DONE.match(msg.strip())
     if m:
         tid = int(m.group(1))
-        reply = None
-        with lock:
-            for t in sched["tasks"]:
-                if t["id"] == tid and not t["done"]:
-                    t["done"] = True
-                    add_event(f"✅ 完成了「{t['task']}」")
-                    save_sched(sched)
-                    reply = random.choice(TSUNDERE_DONE).format(task=t["task"])
-                    break
-        if reply is None:
-            return f"嗯？没有找到 #{tid} 这个日程，或者它早就完成了。你是不是记错了，笨蛋？"
+        name = _mark_done(tid)
+        if name is None:
+            return tr(lang, "notask", tid=tid)
         maybe_reward()
-        return reply
-    if re.search(r"日程|安排|todo|任务列表", msg, re.I) and len(msg) <= 12:
-        return list_tasks_text()
+        return random.choice(TEXTS[lang]["done"]).format(task=name)
+    if ((re.search(r"日程|安排|todo|任务列表", msg, re.I) and len(msg) <= 12)
+            or EN_LIST.fullmatch(msg.strip())):
+        return list_tasks_text(lang)
     return None
+
+def parse_time_hint(hh, mm, ampm):
+    hh, mm = int(hh), int(mm or 0)
+    ap = (ampm or "").strip(".").lower()
+    if ap.startswith("p") and hh < 12:
+        hh += 12
+    elif ap.startswith("a") and hh == 12:
+        hh = 0
+    return hh, mm
 
 # ---------- nag watcher ----------
 def nag_watcher():
@@ -163,44 +189,45 @@ def nag_watcher():
         now = time.time()
         now_hm = datetime.datetime.now().strftime("%H:%M")
         today = datetime.date.today().isoformat()
+        hour = datetime.datetime.now().hour
         with lock:
             for t in sched["tasks"]:
                 if t["done"] or t["date"] != today or t["time"] > now_hm:
                     continue
                 if t["last_nag"] == 0:
-                    pending_nags.append(random.choice(TSUNDERE_NAG).format(**t))
-                    add_event(f"🔔 到点催促:{t['time']}「{t['task']}」")
                     t["last_nag"] = now
+                    add_event("nag", time=t["time"], task=t["task"])
+                    broadcast_tpl("nag", {"time": t["time"], "task": t["task"]})
                 elif now - t["last_nag"] >= RENAG_INTERVAL:
-                    pending_nags.append(random.choice(TSUNDERE_RENAG).format(**t))
-                    add_event(f"🔁 再次催促:「{t['task']}」")
                     t["last_nag"] = now
+                    add_event("renag", task=t["task"])
+                    broadcast_tpl("renag", {"task": t["task"]})
             save_sched(sched)
-        hour = datetime.datetime.now().hour
         if (hour >= 23 or hour < 6) and now - sched.get("last_sleep_nag", 0) >= 45 * 60:
             with lock:
-                pending_nags.append(random.choice(TSUNDERE_SLEEP).format(hour=f"{hour:02d}"))
                 sched["last_sleep_nag"] = now
-                add_event(f"🌙 提醒睡觉({now_hm})")
+                add_event("sleep", hm=now_hm)
+                broadcast_tpl("sleep", {"hour": f"{hour:02d}"})
                 save_sched(sched)
         time.sleep(30)
 
 threading.Thread(target=nag_watcher, daemon=True).start()
 
 # ---------- LLM ----------
-def chat(msg):
-    global history
-    local = handle_schedule_intent(msg)
+def chat(rec, msg, lang):
+    local = handle_schedule_intent(msg, lang)
     if local is not None:
-        history.append({"role": "user", "content": msg})
-        history.append({"role": "assistant", "content": local})
+        rec["hist"].append({"role": "user", "content": msg})
+        rec["hist"].append({"role": "assistant", "content": local})
         return local
     if not API_KEY:
-        return "（服务端还没配置 DASHSCOPE_API_KEY）"
-    history.append({"role": "user", "content": msg})
-    if len(history) > 1 + MAX_TURNS * 2:
-        history = history[:1] + history[-MAX_TURNS * 2:]
-    payload = {"model": MODEL, "messages": history, "temperature": 0.8}
+        return tr(lang, "nokey")
+    hist = rec["hist"]
+    hist.append({"role": "user", "content": msg})
+    if len(hist) > 1 + MAX_TURNS * 2:
+        rec["hist"] = [_sys_msg(lang)] + hist[-MAX_TURNS * 2:]
+        hist = rec["hist"]
+    payload = {"model": MODEL, "messages": hist, "temperature": 0.8}
     req = urllib.request.Request(API_URL, data=json.dumps(payload).encode(),
         headers={"Content-Type": "application/json",
                  "Authorization": f"Bearer {API_KEY}"})
@@ -209,20 +236,54 @@ def chat(msg):
             data = json.loads(r.read())
         reply = data["choices"][0]["message"]["content"]
     except urllib.error.HTTPError as e:
-        history.pop()
-        return f"（API 错误 {e.code}: {e.read().decode()[:200]}）"
+        hist.pop()
+        return tr(lang, "apierr", code=e.code, msg=e.read().decode()[:200])
     except Exception as e:
-        history.pop()
-        return f"（调用失败: {type(e).__name__}: {e}）"
-    history.append({"role": "assistant", "content": reply})
+        hist.pop()
+        return tr(lang, "callfail", err=f"{type(e).__name__}: {e}")
+    hist.append({"role": "assistant", "content": reply})
     return reply
 
 # ---------- HTTP ----------
+CTYPES = {
+    ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+    ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+    ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml",
+    ".png": "image/png", ".jpg": "image/jpeg", ".ico": "image/x-icon",
+    ".txt": "text/plain; charset=utf-8", ".map": "application/json",
+    ".woff2": "font/woff2", }
+
+DIST_ROOT = str(DIST.resolve())
+
 class H(BaseHTTPRequestHandler):
+    def _ensure_sid(self):
+        c = self.headers.get("Cookie", "")
+        m = re.search(r"(?:^|;\s*)sid=([A-Za-z0-9_-]{8,64})", c)
+        self.new_cookie = m is None
+        self.sid_str = m.group(1) if m else uuid.uuid4().hex
+        # 仅当显式携带 X-Lang 时才视为语言切换(避免无头请求重置会话语言)
+        hdr = self.headers.get("X-Lang", "")
+        lang = pick_lang(hdr) if hdr else None
+        with sess_lock:
+            self.session = get_session(self.sid_str, lang=lang)
+            if lang and self.session["lang"] != lang:
+                self.session["lang"] = lang
+                self.session["hist"] = [_sys_msg(lang)]
+        return self.sid_str
+
     def _send(self, code, body, ctype="text/html; charset=utf-8"):
         b = body.encode() if isinstance(body, str) else body
+        gz = (len(b) > 256 and ctype.split(";")[0].startswith(("text/", "application/"))
+              and "gzip" in self.headers.get("Accept-Encoding", ""))
+        if gz:
+            b = gzip.compress(b)
         self.send_response(code)
+        if getattr(self, "new_cookie", False):
+            self.send_header("Set-Cookie",
+                             f"sid={self.sid_str}; Path=/; HttpOnly; SameSite=Lax")
         self.send_header("Content-Type", ctype)
+        if gz:
+            self.send_header("Content-Encoding", "gzip")
         self.send_header("Content-Length", str(len(b)))
         self.end_headers()
         self.wfile.write(b)
@@ -231,32 +292,39 @@ class H(BaseHTTPRequestHandler):
         self._send(200, json.dumps(obj, ensure_ascii=False),
                    "application/json; charset=utf-8")
 
+    # ---- static / SPA fallback ----
+    def _static(self, path):
+        idx = DIST / "index.html"
+        if not idx.exists():
+            self._send(500, "frontend/dist missing — run `npm run build` in frontend/",
+                       "text/plain")
+            return
+        f = idx
+        if path not in ("/", ""):
+            p = (DIST / path.lstrip("/")).resolve()
+            if p.is_file() and str(p).startswith(DIST_ROOT):
+                f = p
+        self._send(200, f.read_bytes(),
+                   CTYPES.get(f.suffix.lower(), "application/octet-stream"))
+
     def do_GET(self):
-        global pending_nags
-        pages = {"/": "index.html", "/index.html": "index.html",
-                 "/chat": "chat.html", "/log": "log.html"}
-        if self.path in pages:
-            self._send(200, (BASE / pages[self.path]).read_bytes(),
-                       "text/html; charset=utf-8")
-        elif self.path == "/styles.css":
-            self._send(200, (BASE / "styles.css").read_bytes(), "text/css; charset=utf-8")
-        elif self.path == "/app.js":
-            self._send(200, (BASE / "app.js").read_bytes(),
-                       "application/javascript; charset=utf-8")
-        elif self.path == "/api/schedule":
+        self._ensure_sid()
+        path = urllib.parse.urlparse(self.path).path
+        if path == "/api/schedule":
             today = datetime.date.today().isoformat()
             with lock:
                 self._json([t for t in sched["tasks"] if t["date"] == today])
-        elif self.path == "/api/nag":
-            with lock:
-                nags, pending_nags = pending_nags, []
+        elif path == "/api/nag":
+            with sess_lock:
+                inbox = self.session["inbox"]
+                nags, self.session["inbox"] = inbox, []
             self._json({"nags": nags})
-        elif self.path == "/api/log":
+        elif path == "/api/log":
             with lock:
-                evs = list(sched.get("events", []))
+                evs = [e for e in sched.get("events", []) if isinstance(e, dict)]
             evs.reverse()  # 最新在前
             self._json(evs)
-        elif self.path == "/api/stats":
+        elif path == "/api/stats":
             monday = (datetime.date.today()
                       - datetime.timedelta(days=datetime.date.today().weekday())).isoformat()
             with lock:
@@ -264,15 +332,18 @@ class H(BaseHTTPRequestHandler):
                            if t["done"] and t["date"] >= monday)
             self._json({"week_done": week})
         else:
-            self._send(404, "not found", "text/plain")
+            self._static(path)
 
     def do_POST(self):
-        global history
+        self._ensure_sid()
         n = int(self.headers.get("Content-Length", 0))
         body = json.loads(self.rfile.read(n) or b"{}")
-        if self.path == "/api/chat":
-            self._json({"reply": chat(body.get("message", "").strip())})
-        elif self.path == "/api/schedule/add":
+        path = urllib.parse.urlparse(self.path).path
+        lang = self.session["lang"]
+        if path == "/api/chat":
+            msg = str(body.get("message", "")).strip()
+            self._json({"reply": chat(self.session, msg, lang)})
+        elif path == "/api/schedule/add":
             try:
                 hh, mm = int(body.get("hh")), int(body.get("mm"))
             except (TypeError, ValueError):
@@ -281,22 +352,17 @@ class H(BaseHTTPRequestHandler):
             if 0 <= hh < 24 and 0 <= mm < 60 and task:
                 t = add_task(hh, mm, task)
                 self._json({"ok": True, "task": t["id"],
-                            "reply": random.choice(TSUNDERE_ACK).format(
+                            "reply": random.choice(TEXTS[lang]["ack"]).format(
                                 time=t["time"], task=t["task"])})
             else:
-                self._json({"ok": False, "reply": "时间或事项不对劲,再检查一下?哼。"})
-        elif self.path == "/api/schedule/done":
-            tid = int(body.get("id", 0))
-            with lock:
-                for t in sched["tasks"]:
-                    if t["id"] == tid and not t["done"]:
-                        t["done"] = True
-                        add_event(f"✅ 完成了「{t['task']}」")
-                        save_sched(sched)
+                self._json({"ok": False, "reply": tr(lang, "badtask")})
+        elif path == "/api/schedule/done":
+            _mark_done(int(body.get("id", 0)))
             maybe_reward()
             self._json({"ok": True})
-        elif self.path == "/api/reset":
-            history = [{"role": "system", "content": SYSTEM_PROMPT}]
+        elif path == "/api/reset":
+            with sess_lock:
+                self.session["hist"] = [_sys_msg(lang)]
             self._json({"ok": True})
         else:
             self._send(404, "not found", "text/plain")
@@ -305,5 +371,7 @@ class H(BaseHTTPRequestHandler):
         pass
 
 if __name__ == "__main__":
-    print(f"listening on :{PORT}, model={MODEL}, key={'set' if API_KEY else 'MISSING'}")
+    print(f"listening on :{PORT}, model={MODEL}, "
+          f"key={'set' if API_KEY else 'MISSING'}, "
+          f"dist={'OK' if (DIST / 'index.html').exists() else 'MISSING'}")
     ThreadingHTTPServer(("0.0.0.0", PORT), H).serve_forever()
