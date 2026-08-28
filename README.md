@@ -42,21 +42,20 @@ cd .. && python3 app.py       # http://localhost:8081
 - 傲娇话术/人设:完整版在 `texts.py`;演示版在 `demo/src/lib/texts.js`
 - 新增语言 = 两处各加一个键
 
-## 推送流程(在 Mac 上)
+## 三方同步(Mac ⇄ Pi ⇄ GitHub)
+
+日常同步用 `./sync.sh`(在 Mac 上跑)。Pi 的 git 在非交互 SSH 下走不了
+git 协议,脚本内部用 tar 流(pull 方向)和 git bundle(push 方向)绕开;
+只做 fast-forward,分叉会停下提示,不会强推。
 
 ```bash
-# 0. 保底:把当前 Pages 上的旧版存到 legacy 分支(旧仓库本地副本里执行)
-git push origin main:legacy-site
-
-# 1. 从树莓派拉取本仓库(Mac 需能 SSH 到 Pi)
-git clone sys001@<PI_IP>:/home/sys001/workspace/companion-bot xiaoban
-cd xiaoban
-
-# 2. 覆盖远端 main(docs/ 已含构建产物,Pages 无需重新构建)
-git push -f origin main
-
-# 3. GitHub 仓库 Settings → Pages:Source 改为 main + /docs 目录
+./sync.sh status   # 看三方位置(默认命令)
+./sync.sh pull     # 在 Pi 上提交后:Pi → 本地 → GitHub(Pages 随 main 自动发布)
+./sync.sh push     # 在 Mac 上提交后:本地 → Pi → GitHub
 ```
+
+Pi 的 IP 是动态的,连不上时更新 `~/.ssh/config` 里 `xiaoban-pi` 的
+HostName。Pages 已配置为「main + /docs」,推上去即自动发布。
 
 ## 目录速览
 
